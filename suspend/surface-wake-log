@@ -1,0 +1,38 @@
+#!/bin/sh
+# systemd-sleep hook: log which interrupts and wakeup sources fired across a
+# suspend, to find what causes the ~5 h spontaneous wakes (no registered wake
+# IRQ is reported for them). Read with: journalctl -t surface-wake
+# Installed to /usr/lib/systemd/system-sleep/ by `make install`.
+D=/run/surface-wake
+case "$1/$2" in
+pre/suspend*)
+	mkdir -p "$D"
+	date +%s >"$D/t"
+	cat /proc/interrupts >"$D/irq"
+	grep -H . /sys/class/wakeup/*/event_count 2>/dev/null >"$D/ws"
+	;;
+post/suspend*)
+	[ -f "$D/t" ] || exit 0
+	slept=$(( $(date +%s) - $(cat "$D/t") ))
+	cat /proc/interrupts >"$D/irq.post"
+	grep -H . /sys/class/wakeup/*/event_count 2>/dev/null >"$D/ws.post"
+	{
+		echo "slept ${slept}s; kernel wake irq: $(cat /sys/power/pm_wakeup_irq 2>/dev/null || echo none)"
+		# Per-IRQ total across CPUs, then the deltas (busiest first).
+		awk 'function tot(   s, i) { s = 0; for (i = 2; i <= NF && $i ~ /^[0-9]+$/; i++) s += $i; return s }
+		     function name(   n, i) { n = ""; for (i = 2; i <= NF; i++) if ($i !~ /^[0-9]+$/) n = n " " $i; return n }
+		     FNR == 1 { next }
+		     NR == FNR { pre[$1] = tot(); next }
+		     { d = tot() - pre[$1]; if (d > 0) printf "irq %s +%d%s\n", $1, d, name() }' \
+			"$D/irq" "$D/irq.post" | sort -t+ -k2 -rn | head -25
+		# Wakeup sources whose event count went up.
+		awk -F: 'NR == FNR { pre[$1] = $2; next }
+		         $2 > pre[$1] { n = $1; sub("/sys/class/wakeup/", "", n); sub("/event_count", "", n);
+		                        c = "cat /sys/class/wakeup/" n "/name"; c | getline nm; close(c);
+		                        printf "wakeup source %s (%s) +%d\n", n, nm, $2 - pre[$1] }' \
+			"$D/ws" "$D/ws.post"
+	} | logger -t surface-wake
+	rm -f "$D"/*
+	;;
+esac
+exit 0

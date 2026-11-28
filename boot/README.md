@@ -66,7 +66,7 @@ Needs `dnf install dtc systemd-ukify systemd-boot-unsigned`. Secure Boot doesn't
   - a 67 s suspend gave cxsd/ddr 686 entries, ~62 s of it in DDR collapse (19.2 MHz ticks).
 - Measured overnight 2026-11-26: ~6% (≈2 Wh) over 9 h 21 min, i.e. ~0.15–0.2 W.
 - Wake on the power button works (`pmic_pwrkey`, IRQ ~193). The RTC (`rtc-pm8xxx`) has no `wakealarm`, so `rtcwake` can't be used for tests.
-- Unexplained ~5 h wakes. On 2026-11-26 it woke after 18424 s with `pm_debug_messages` on. The log showed "Checking wakeup interrupts" but no `Triggering wakeup from IRQ`, so no Linux wake IRQ was pending. The cause is firmware or a timer below Linux, not the lid. KDE re-suspends 10 s later if the lid is still closed. To catch more: `echo 1 > /sys/power/pm_debug_messages` before suspending.
+- Spontaneous wakes every ~5–5½ h, and one hang: see `suspend/`.
 - Plasma: suspending with the lock screen up logs `pam_unix(kde:auth): conversation failed`, and the lock screen then applies its wrong-password delay.
 
 ### Boot time

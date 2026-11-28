@@ -17,4 +17,5 @@ Most things now work great - wifi, touch, pen, type cover, suspend and resume (i
 - `input/` makes the type cover's Fn key a keyboard key instead of a mouse button.
 - `luks/` ensures the type cover works at the LUKS passphrase prompt.
 - `plymouth/` keeps the boot splash and LUKS prompt sharp at 1x scale.
+- `suspend/` logs what wakes the machine from suspend, to chase down its spontaneous wakes.
 - `audio/` adds a PipeWire compressor and gain stage to get more out of the speakers.

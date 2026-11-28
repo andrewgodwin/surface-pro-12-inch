@@ -1,0 +1,8 @@
+# The touchscreen digitizer (Elan 04F3:4377, i2c_hid_of 0-0016, msmgpio 38) is
+# a wakeup source by default, but it never powers down on suspend and can get into a state
+# where it pulses its IRQ ~600-800/s with empty reports. When it
+# does, the pending IRQ aborts every `deep` suspend, systemd falls back to
+# s2idle, which it wakes within seconds, and the machine cycles all night.
+# Waking the machine from the touchscreen isn't worth that. The i2c core sets
+# wakeup at driver bind, so match on bind as well as add.
+ACTION=="add|bind", SUBSYSTEM=="i2c", ATTR{name}=="hid-over-i2c", ATTR{power/wakeup}="disabled"

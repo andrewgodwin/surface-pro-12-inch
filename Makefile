@@ -5,6 +5,7 @@ HWDBD   := $(DESTDIR)/etc/udev/hwdb.d
 DRACUTD := $(DESTDIR)/etc/dracut.conf.d
 FWDIR   := $(DESTDIR)/usr/lib/firmware/qcom/x1p42100/Microsoft
 PLYD    := $(DESTDIR)/etc/plymouth
+SLEEPD  := $(DESTDIR)/usr/lib/systemd/system-sleep
 PWD_USER := $(HOME)/.config/pipewire/pipewire.conf.d
 # Unused here, and iscsi-initiator-utils' NetworkManager dispatcher script
 # queues `reload iscsi.service` on every interface up; that job is ordered
@@ -18,13 +19,16 @@ FILES := \
 	luks/dracut.conf:$(DRACUTD)/50-surface-luks.conf \
 	firmware/dracut.conf:$(DRACUTD)/surface-pro-12-firmware.conf \
 	plymouth/plymouthd.conf:$(PLYD)/plymouthd.conf \
-	boot/dracut-no-rescue.conf:$(DRACUTD)/90-surface-no-rescue.conf
+	boot/dracut-no-rescue.conf:$(DRACUTD)/90-surface-no-rescue.conf \
+	suspend/pm-debug.conf:$(DESTDIR)/etc/tmpfiles.d/surface-pm-debug.conf \
+	suspend/90-surface-no-touchscreen-wake.rules:$(UDEVD)/90-surface-no-touchscreen-wake.rules
 
 .PHONY: install uninstall apply initrd firmware user user-uninstall
 
 install:
 	@rm -fv $(UDEVD)/90-surface-no-lid-wake.rules  # earlier versions
 	@for f in $(FILES); do install -Dm644 $${f%%:*} $${f#*:}; echo "$${f#*:}"; done
+	install -Dm755 suspend/surface-wake-log $(SLEEPD)/surface-wake-log
 	@[ -f $(FWDIR)/Surface12/qcadsp8380.mbn ] || $(MAKE) --no-print-directory firmware
 	DESTDIR=$(DESTDIR) sh wifi/fixwifi.sh
 	@[ -n "$(DESTDIR)" ] || { sh boot/setup-boot.sh install && systemctl mask $(MASK) && $(MAKE) --no-print-directory apply; }
@@ -32,6 +36,7 @@ install:
 uninstall:
 	rm -fv $(DESTDIR)/usr/lib/firmware/ath12k/WCN7850/hw2.0/board.bin
 	@for f in $(FILES); do rm -fv $${f#*:}; done
+	rm -fv $(SLEEPD)/surface-wake-log
 	@[ -n "$(DESTDIR)" ] || { sh boot/setup-boot.sh uninstall && systemctl unmask $(MASK) && $(MAKE) --no-print-directory apply; }
 
 # Non-redistributable ADSP/CDSP/GPU-zap blobs from Windows; 7z asks for the
@@ -44,10 +49,12 @@ firmware:
 
 apply: initrd
 	-restorecon -R /etc/modules-load.d /etc/udev /etc/dracut.conf.d /usr/lib/firmware
+	systemd-tmpfiles --create /etc/tmpfiles.d/surface-pm-debug.conf || true
 	systemd-hwdb update
 	udevadm control --reload
 	udevadm trigger --action=bind --subsystem-match=platform --sysname-match=gpio-keys || true
 	udevadm trigger --action=change --subsystem-match=input || true
+	udevadm trigger --action=add --subsystem-match=i2c --attr-match=name=hid-over-i2c || true
 	modprobe scmi-cpufreq || true
 
 initrd:

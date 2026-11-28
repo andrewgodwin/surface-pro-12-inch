@@ -106,6 +106,17 @@ if LIDGPIO=$(fdtget -t x "$T/sp12.dtb" $LID gpios 2>/dev/null); then
 	fdtput -t x "$T/sp12.dtb" $P/switch-lid gpios $LIDGPIO
 fi
 
+# PDC: 7.3.6 (stable, purwa.dtsi) renamed the X1P42100 PDC to
+# "qcom,x1p42100-pdc", claiming it lacks X1E80100's IRQ_ENABLE_BANK register
+# bug. qcom-pdc.c only enables its workaround (x1e_quirk) for
+# "qcom,x1e80100-pdc", so the rename turns it off. Since 7.3.6 the touchscreen
+# (TLMM gpio38, PDC-routed) fires ~700 empty IRQs/s, which breaks suspend.
+# 7.3.4, with the old compatible, doesn't. Put the old one back.
+PDC=/soc@0/interrupt-controller@b220000
+if fdtget -t s "$T/sp12.dtb" $PDC compatible 2>/dev/null | grep -q 'qcom,x1p42100-pdc'; then
+	fdtput -t s "$T/sp12.dtb" $PDC compatible qcom,x1e80100-pdc qcom,pdc
+fi
+
 # Fedora's UKI wraps the plain EFI kernel in .linux; a plain kernel-core
 # vmlinuz has no .linux and is used as is. Keep Fedora's kernel SBAT lines;
 # ukify adds systemd-stub's from its own stub.
